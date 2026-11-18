@@ -35,7 +35,6 @@ STATUS_GLYPHS = {
     ClientStatusChoices.STATUS_DISCONNECTED: "⚪",
     ClientStatusChoices.STATUS_TIME_EXPIRED: "⏳",
     ClientStatusChoices.STATUS_ACCOUNT_BLOCKED: "🚫",
-    ClientStatusChoices.STATUS_IP_BLOCKED: "🚫",
 }
 
 NEXT_SUB = {

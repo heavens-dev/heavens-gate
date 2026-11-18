@@ -10,7 +10,7 @@ from typing import Literal
 
 STATUS_TEXT = {
     0: "created",
-    1: "ip_blocked",
+    1: "ip_blocked", # ! removed, it's here just for consistency
     2: "account_blocked",
     3: "time_expired",
     4: "connected",
