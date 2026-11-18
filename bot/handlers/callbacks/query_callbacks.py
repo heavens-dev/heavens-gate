@@ -254,7 +254,8 @@ async def extend_subscription_time_callback(callback: CallbackQuery, callback_da
         return
 
     if extend_users_subscription_time(client, time_to_add):
-        await callback.answer(f"✅ Время использования продлено на {callback_data.extend_for}.")
+        until = client.userdata.subscription_expiry.strftime("%d.%m.%Y %H:%M:%S")
+        await callback.answer(f"✅ Подписка продлена до {until} (+{callback_data.extend_for})")
     else:
         await callback.answer(f"❓ Что-то пошло не так во время операции. Проверь логи.")
 
@@ -964,7 +965,8 @@ async def extend_org_subscription_time_callback(callback: CallbackQuery, callbac
         return
 
     if extend_organization_subscription_time(org, time_to_add):
-        await callback.answer(f"✅ Подписка организации продлена на {callback_data.extend_for}.")
+        until = org.orgdata.subscription_expiry.strftime("%d.%m.%Y %H:%M:%S")
+        await callback.answer(f"✅ Подписка организации продлена до {until} (+{callback_data.extend_for}).")
     else:
         await callback.answer(f"❓ Что-то пошло не так во время операции. Проверь логи.")
 
