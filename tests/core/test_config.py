@@ -67,7 +67,6 @@ def test_load_config(config_path):
     assert server_cfg.endpoint_port == "8888"
 
     core_cfg = config.get_core_config()
-    assert core_cfg.peer_active_time == 12
     assert core_cfg.connection_listen_timer == 2
     assert core_cfg.connection_update_timer == 5
     assert core_cfg.connection_connected_only_listen_timer == 1

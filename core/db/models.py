@@ -91,7 +91,6 @@ class PeerModel(BaseModel):
             (status.value, status.name) for status in PeerStatusChoices
         )
     )
-    active_until = DateTimeField(default=None, null=True)
     last_connected_at = DateTimeField(default=None, null=True)
 
     class Meta:

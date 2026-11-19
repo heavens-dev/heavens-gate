@@ -31,8 +31,6 @@ if cfg.debug:
     core_logger.warning("DEBUG MODE IS ENABLED! Disable it in production! Every message will be logged.")
 if cfg.is_canary:
     core_logger.warning("Canary version is enabled! Disable it on production.")
-if core_cfg.is_time_limit_disabled():
-    core_logger.info("Time limitation for peers is disabled.")
 
 RESERVED_IP_ADDRESSES = [
     wireguard_server_config.user_ip + ".0",
@@ -93,8 +91,7 @@ connections_observer = ConnectionEvents(
     xray_worker,
     listen_timer=core_cfg.connection_listen_timer,
     update_timer=core_cfg.connection_update_timer,
-    connected_only_listen_timer=core_cfg.connection_connected_only_listen_timer,
-    active_hours=core_cfg.peer_active_time
+    connected_only_listen_timer=core_cfg.connection_connected_only_listen_timer
 )
 
 interval_observer = IntervalEvents(wghub, xray_worker)

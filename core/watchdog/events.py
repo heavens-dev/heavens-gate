@@ -24,26 +24,18 @@ class ConnectionEvents:
             xray: XrayWorker,
             listen_timer: int = 120,
             connected_only_listen_timer: int = 60,
-            update_timer: int = 360,
-            active_hours: int = 5
+            update_timer: int = 360
         ):
         self.listen_timer = listen_timer
         self.update_timer = update_timer
         self.connected_only_listen_timer = connected_only_listen_timer
-        self.active_hours = active_hours
         self.wghub = wghub
         self.xray = xray
-        self.is_time_limitation_disabled: bool = active_hours == 0
-        """If True, time limitation for all peers is disabled. It means that peers won't be automatically disconnected after a certain period of time."""
 
         self.connected = EventObserver(required_types=[Client, BasePeer])
         """Decorated methods must have a `Client` and `BasePeer` argument"""
         self.disconnected = EventObserver(required_types=[Client, BasePeer])
         """Decorated methods must have a `Client` and `BasePeer` argument"""
-        # TODO: separate timer_observer into two different observers for warning and disconnect
-        self.timer_observer = EventObserver(required_types=[Client, BasePeer, bool])
-        """Decorated methods must have a `Client`, `BasePeer` and `disconnect` boolean argument.
-        `disconnect` describes whether the trigger is a warning (**False**) or a disconnect (**True**)"""
         self.startup = EventObserver()
 
         self.clients: list[tuple[Client, list[Union[WireguardPeer, XrayPeer]]]] = [
@@ -80,20 +72,6 @@ class ConnectionEvents:
         with core_logger.contextualize(peer_id=peer.peer_id):
             core_logger.debug("Checking peer...")
 
-        if isinstance(peer.active_until, datetime.datetime) \
-           and peer.status == PeerStatusChoices.STATUS_CONNECTED \
-           and not self.is_time_limitation_disabled:
-            timedelta = peer.active_until - datetime.datetime.now()
-
-            if timedelta <= datetime.timedelta(0):
-                # True is disable
-                await self.timer_observer.trigger(client, peer, disconnect=True)
-                await self.emit_timeout_disconnect(client, peer)
-                return False
-            elif timedelta <= datetime.timedelta(minutes=15):
-                # False is warning
-                await self.timer_observer.trigger(client, peer, disconnect=False)
-
         if peer.type in (ProtocolType.WIREGUARD, ProtocolType.AMNEZIA_WIREGUARD):
             host = await async_ping(peer.shared_ips)
             if host.is_alive:
@@ -129,13 +107,10 @@ class ConnectionEvents:
         Updates Client status to `ClientStatusChoices.STATUS_CONNECTED`
         and Peer status to `PeerStatusChoices.STATUS_DISCONNECTED`"""
         current_time = datetime.datetime.now()
-        new_time = current_time + datetime.timedelta(hours=self.active_hours)
-        client.set_peer_active_time(peer.peer_id, new_time)
         client.set_peer_status(peer.peer_id, PeerStatusChoices.STATUS_CONNECTED)
         client.set_status(ClientStatusChoices.STATUS_CONNECTED)
         # avoid triggering connection event multiple times
         peer.status = PeerStatusChoices.STATUS_CONNECTED
-        peer.active_until = new_time
         peer.last_connected_at = current_time
         await self.connected.trigger(client, peer)
 
@@ -149,19 +124,6 @@ class ConnectionEvents:
         peer.status = PeerStatusChoices.STATUS_DISCONNECTED
         if len(client.get_connected_peers()) == 0:
             client.set_status(ClientStatusChoices.STATUS_DISCONNECTED)
-        await self.disconnected.trigger(client, peer)
-
-    async def emit_timeout_disconnect(self, client: Client, peer: BasePeer):
-        client.set_peer_status(peer.peer_id, PeerStatusChoices.STATUS_TIME_EXPIRED)
-        # avoid triggering the timer_observer multiple times
-        peer.status = PeerStatusChoices.STATUS_TIME_EXPIRED
-        match peer.type:
-            case ProtocolType.WIREGUARD | ProtocolType.AMNEZIA_WIREGUARD:
-                self.wghub.disable_peer(peer)
-            case ProtocolType.XRAY:
-                self.xray.disable_peer(peer)
-        if len(client.get_connected_peers()) == 0:
-            client.set_status(ClientStatusChoices.STATUS_TIME_EXPIRED)
         await self.disconnected.trigger(client, peer)
 
     def update_client_peers(self, client: Client):
@@ -244,13 +206,13 @@ class ConnectionEvents:
                 for client, peers in self.clients:
                     if client.userdata.status in [
                         ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,
-                        ClientStatusChoices.STATUS_TIME_EXPIRED]:
+                        ClientStatusChoices.STATUS_EXPIRED]:
                         continue
 
                     for peer in peers:
                         if peer.status in [
-                            PeerStatusChoices.STATUS_TIME_EXPIRED,
-                            PeerStatusChoices.STATUS_BLOCKED]:
+                            PeerStatusChoices.STATUS_BLOCKED
+                        ]:
                             continue
 
                         if connected_only:

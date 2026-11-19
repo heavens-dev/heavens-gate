@@ -10,7 +10,6 @@ def get_default_commands() -> list[BotCommand]:
         BotCommand(command="/me", description="Info about yourself"),
         BotCommand(command="/contact", description="Contact the admins"),
         BotCommand(command="/config", description="Get configs of peers"),
-        BotCommand(command="/unblock", description="Unblock/update the connection"),
         BotCommand(command="/change_peer_name", description="Change peer name (wow)"),
         BotCommand(command="/whats_new", description="Get the latest updates"),
         BotCommand(command="/about_sub", description="Get info about subscription types and benefits"),

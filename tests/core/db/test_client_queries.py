@@ -77,7 +77,7 @@ def test_subscription_filter(db):
 
 def test_status_filter(db):
     create_user("1", "a", status=ClientStatusChoices.STATUS_ACCOUNT_BLOCKED)
-    create_user("2", "b", status=ClientStatusChoices.STATUS_TIME_EXPIRED)
+    create_user("2", "b", status=ClientStatusChoices.STATUS_EXPIRED)
     create_user("3", "c", status=ClientStatusChoices.STATUS_CONNECTED)
     create_user("4", "d", status=ClientStatusChoices.STATUS_CREATED)
     create_user("5", "e", status=ClientStatusChoices.STATUS_DISCONNECTED)
@@ -93,7 +93,7 @@ def test_status_filter(db):
 
 def test_subscription_and_status_filters_combined(db):
     create_user("1", "a", subscription=SubscriptionType.CLEAR,
-                status=ClientStatusChoices.STATUS_TIME_EXPIRED)
+                status=ClientStatusChoices.STATUS_EXPIRED)
     create_user("2", "b", subscription=SubscriptionType.CLEAR,
                 status=ClientStatusChoices.STATUS_CREATED)
     create_user("3", "c", subscription=SubscriptionType.DEFAULT,

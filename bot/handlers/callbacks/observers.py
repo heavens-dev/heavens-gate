@@ -1,6 +1,3 @@
-import datetime
-import time
-
 from aiogram import Router
 
 from config.loader import bot_instance, connections_observer, interval_observer
@@ -25,17 +22,6 @@ async def on_connected(client: Client, peer: BasePeer):
 async def on_disconnected(client: Client, peer: BasePeer):
     with bot_logger.contextualize(client=client, peer=peer):
         bot_logger.info("Client disconnected")
-
-@connections_observer.timer_observer()
-async def warn_user_timeout(client: Client, peer: BasePeer, disconnect: bool):
-    time_left = peer.active_until - datetime.datetime.now()
-    delta_as_time = time.gmtime(time_left.total_seconds())
-    # TODO: write an ip address with a peer name
-    await bot_instance.send_message(client.userdata.user_id,
-        (f"⚠️ Подключение {peer.name} будет разорвано через {delta_as_time.tm_min} минут. "
-        if not disconnect else
-        f"❗ Подключение {peer.name} было разорвано из-за неактивности. ") +
-        "Введи /unblock, чтобы обновить время действия подключения.")
 
 @interval_observer.expire_date_warning_observer()
 async def warn_user_expire_date(client: Client):

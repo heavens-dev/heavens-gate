@@ -30,7 +30,7 @@ class StatusFilter(StrEnum):
             case StatusFilter.BLOCKED:
                 return (ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,)
             case StatusFilter.EXPIRED:
-                return (ClientStatusChoices.STATUS_TIME_EXPIRED,)
+                return (ClientStatusChoices.STATUS_EXPIRED,)
             case StatusFilter.ACTIVE:
                 return (
                     ClientStatusChoices.STATUS_CREATED,

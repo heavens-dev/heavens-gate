@@ -5,7 +5,7 @@ from typing import Type
 class ClientStatusChoices(Enum):
     STATUS_CREATED = 0
     STATUS_ACCOUNT_BLOCKED = 2
-    STATUS_TIME_EXPIRED = 3
+    STATUS_EXPIRED = 3
     STATUS_CONNECTED = 4
     STATUS_DISCONNECTED = 5
 
@@ -18,8 +18,8 @@ class ClientStatusChoices(Enum):
                 return "Аккаунт создан"
             case status.STATUS_ACCOUNT_BLOCKED:
                 return "Аккаунт заблокирован"
-            case status.STATUS_TIME_EXPIRED:
-                return "Время пользования VPN вышло. Иди погуляй"
+            case status.STATUS_EXPIRED:
+                return "Подписка закончилась. Продли её, чтобы продолжить пользоваться Heaven's Gate."
             case status.STATUS_CONNECTED:
                 return "Подключён к сети"
             case status.STATUS_DISCONNECTED:
@@ -30,7 +30,6 @@ class ClientStatusChoices(Enum):
 class PeerStatusChoices(Enum):
     STATUS_DISCONNECTED = 0
     STATUS_CONNECTED = 1
-    STATUS_TIME_EXPIRED = 2
     STATUS_BLOCKED = 3
 
     @staticmethod
@@ -40,8 +39,6 @@ class PeerStatusChoices(Enum):
                 return "Отключён"
             case status.STATUS_CONNECTED:
                 return "Подключён"
-            case status.STATUS_TIME_EXPIRED:
-                return "Время вышло"
             case status.STATUS_BLOCKED:
                 return "Заблокирован"
             case _:

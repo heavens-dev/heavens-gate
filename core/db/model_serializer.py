@@ -57,7 +57,6 @@ class BasePeer(BaseModel):
         name (str): The name or identifier for the peer.
         type (ProtocolType): The protocol type of the peer.
         status (PeerStatusChoices): The current status of the peer.
-        active_until (datetime, optional): Timestamp for peer-related timing operations.
         Defaults to None.
 
     Note:
@@ -76,7 +75,6 @@ class BasePeer(BaseModel):
     name: str = Field()
     type: ProtocolType = Field()
     status: PeerStatusChoices = Field()
-    active_until: Optional[datetime] = Field(default=None)
     last_connected_at: Optional[datetime] = Field(default=None)
     """Timestamp for the last successful connection check event."""
 
@@ -89,7 +87,6 @@ class BasePeer(BaseModel):
                 data.name = data.peer.name
                 data.type = data.peer.type
                 data.status = data.peer.status
-                data.active_until = data.peer.active_until
                 data.last_connected_at = data.peer.last_connected_at
         return data
 

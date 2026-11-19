@@ -72,29 +72,6 @@ async def test_emit_disconnect_with_connected_peers(connection_events: Connectio
 
     assert peer.status == PeerStatusChoices.STATUS_DISCONNECTED
 
-@pytest.mark.asyncio
-async def test_emit_timeout(connection_events: ConnectionEvents):
-    triggered_func = AsyncMock()
-
-    client = Mock()
-    client.userdata = Mock()
-    client.get_connected_peers.return_value = []
-
-    peer = Mock()
-    peer.peer_id = 1
-    peer.status = PeerStatusChoices.STATUS_CONNECTED
-
-    connection_events.disconnected.register(triggered_func)
-    with patch("core.wg.wg_work.WGHub.disable_peer"):
-        await connection_events.emit_timeout_disconnect(client, peer)
-
-    triggered_func.assert_called_once_with(client, peer)
-    client.set_peer_status.assert_called_once_with(peer.peer_id, PeerStatusChoices.STATUS_TIME_EXPIRED)
-    client.set_status.assert_called_once_with(ClientStatusChoices.STATUS_TIME_EXPIRED)
-
-    assert peer.status == PeerStatusChoices.STATUS_TIME_EXPIRED
-
-
 def test_update_client_peers_skips_untracked_client(connection_events: ConnectionEvents):
     connection_events.clients = []
 

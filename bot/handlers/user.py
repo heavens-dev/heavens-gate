@@ -10,8 +10,7 @@ from bot.handlers.keyboards import (build_org_actions_keyboard,
 from bot.middlewares.logging_middleware import LoggingMiddleware
 from bot.utils.orgs_helper import build_organization_info
 from bot.utils.states import ContactAdminStates, RenamePeerStates
-from bot.utils.user_helper import (get_user_data_string,
-                                   unblock_timeout_connections)
+from bot.utils.user_helper import get_user_data_string
 from core.db.db_works import ClientFactory
 from core.db.enums import SubscriptionType
 
@@ -45,14 +44,6 @@ async def get_config(message: Message):
         text="Выбери конфиг, который ты хочешь получить, из клавиатуры: ",
         reply_markup=keyboard
     )
-
-@router.message(Command("unblock"))
-async def unblock_connections(message: Message):
-    client = ClientFactory(user_id=message.from_user.id).get_client()
-
-    unblock_timeout_connections(client)
-
-    await message.answer("✅ Соединения были разблокированы/обновлены. Можешь продолжать пользоваться VPN!")
 
 @router.message(Command("change_peer_name"))
 async def change_peer_name(message: Message, state: FSMContext):

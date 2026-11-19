@@ -48,7 +48,6 @@ class Config:
 
     def get_core_config(self):
         return self.Core(
-            peer_active_time=self.cfg.getint("core", "peer_active_time", fallback=6),
             connection_listen_timer=self.cfg.getint("core", "connection_listen_timer", fallback=120),
             connection_update_timer=self.cfg.getint("core", "connection_update_timer", fallback=360),
             connection_connected_only_listen_timer=self.cfg.getint("core", "connection_connected_only_listen_timer", fallback=60),
@@ -183,21 +182,11 @@ class Config:
 
     class Core:
         def __init__(self,
-                     peer_active_time: int,
                      connection_listen_timer: int,
                      connection_update_timer: int,
                      connection_connected_only_listen_timer: int,
                      logs_path: str):
-            self.peer_active_time = peer_active_time
             self.connection_listen_timer = connection_listen_timer
             self.connection_update_timer = connection_update_timer
             self.connection_connected_only_listen_timer = connection_connected_only_listen_timer
             self.logs_path = logs_path
-
-        def is_time_limit_disabled(self) -> bool:
-            """Checks if time limitation for all peers is disabled (peer_active_time equals to 0)
-
-            Returns:
-                bool: True if peer_active_time == 0, False otherwise
-            """
-            return self.peer_active_time == 0

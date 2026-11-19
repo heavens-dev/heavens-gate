@@ -5,12 +5,11 @@ import humanize
 from aiogram.types import BufferedInputFile
 from pydantic import ValidationError
 
-from config.loader import (connections_observer, core_cfg, wghub,
-                           wireguard_server_config, xray_worker)
+from config.loader import wireguard_server_config, xray_worker
 from core.db.db_works import Client, ClientFactory
 from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
                            ProtocolType, SubscriptionType)
-from core.db.model_serializer import WireguardPeer, XrayPeer
+from core.db.model_serializer import WireguardPeer
 from core.logs import bot_logger
 from core.wg.wgconfig_helper import get_peer_config_str
 
@@ -67,7 +66,6 @@ def get_user_data_string(client: Client, is_admin: bool = False) -> list[str]:
     peers = client.get_all_peers(protocol_specific=True)
     peers_str = ""
     org_str = ""
-    time_limitation = core_cfg.is_time_limit_disabled()
     has_xray_peers = any(peer.type == ProtocolType.XRAY for peer in peers)
 
     for peer in peers:
@@ -79,10 +77,6 @@ def get_user_data_string(client: Client, is_admin: bool = False) -> list[str]:
                 peers_str += f"{peer.name or peer.shared_ips}: {PeerStatusChoices.to_string(peer.status)} ({peer.shared_ips}) "
             case ProtocolType.XRAY:
                 peers_str += f"[XRay] {peer.name or peer.flow}: {PeerStatusChoices.to_string(peer.status)} "
-        if peer.status == PeerStatusChoices.STATUS_CONNECTED \
-           and not time_limitation:
-            timer = datetime.datetime.strftime(peer.active_until, "%H:%M")
-            peers_str += f"(активен до {timer})"
         peers_str += "\n"
 
     if client.userdata.subscription_type == SubscriptionType.ENTERPRISE:
@@ -153,29 +147,6 @@ def extend_users_subscription_time(client: Client, time_to_add: datetime.timedel
         )
 
     return True
-
-@bot_logger.catch()
-def unblock_timeout_connections(client: Client) -> bool:
-    peers = client.get_all_peers(protocol_specific=True)
-    for peer in peers:
-        match peer.status:
-            case PeerStatusChoices.STATUS_TIME_EXPIRED:
-                if peer.type in [ProtocolType.WIREGUARD, ProtocolType.AMNEZIA_WIREGUARD]:
-                    peer: WireguardPeer
-                    wghub.enable_peer(peer)
-                elif peer.type == ProtocolType.XRAY:
-                    peer: XrayPeer
-                    xray_worker.enable_peer(peer, expire_time=client.userdata.subscription_expiry)
-                client.set_peer_status(peer.peer_id, PeerStatusChoices.STATUS_DISCONNECTED)
-                client.set_status(ClientStatusChoices.STATUS_DISCONNECTED)
-            case PeerStatusChoices.STATUS_CONNECTED:
-                new_time = datetime.datetime.now() + datetime.timedelta(hours=core_cfg.peer_active_time)
-                client.set_peer_active_time(peer.peer_id, time=new_time)
-    # updating peer timer for observer
-    connections_observer.update_client_peers(client)
-
-    return True
-
 
 def get_peer_as_input_file(peer: WireguardPeer) -> BufferedInputFile:
     interface_args = {}

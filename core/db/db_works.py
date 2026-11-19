@@ -24,7 +24,6 @@ BASE_PEER_FIELDS = ("id",
                     "name",
                     "type",
                     "status",
-                    "active_until",
                     "last_connected_at")
 
 class Client(BaseModel):
@@ -388,13 +387,6 @@ class Client(BaseModel):
         result = self.__update_peer(peer_id, status=peer_status.value)
         with core_logger.contextualize(peer_id=peer_id, result=result):
             core_logger.debug(f"Tried to change peer status to {peer_status}")
-        return result
-
-    @core_logger.catch()
-    def set_peer_active_time(self, peer_id: int, time: datetime.datetime) -> bool:
-        result = self.__update_peer(peer_id, active_until=time)
-        with core_logger.contextualize(peer_id=peer_id, result=result):
-            core_logger.debug(f"Tried to change peer active time to {time}")
         return result
 
     @core_logger.catch()

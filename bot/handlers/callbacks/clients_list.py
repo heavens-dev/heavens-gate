@@ -33,7 +33,7 @@ STATUS_GLYPHS = {
     ClientStatusChoices.STATUS_CREATED: "✅",
     ClientStatusChoices.STATUS_CONNECTED: "🟢",
     ClientStatusChoices.STATUS_DISCONNECTED: "⚪",
-    ClientStatusChoices.STATUS_TIME_EXPIRED: "⏳",
+    ClientStatusChoices.STATUS_EXPIRED: "⏳",
     ClientStatusChoices.STATUS_ACCOUNT_BLOCKED: "🚫",
 }
 
