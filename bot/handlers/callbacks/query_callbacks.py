@@ -1,4 +1,3 @@
-import datetime
 from contextlib import suppress
 
 from aiogram import F, Router
@@ -51,7 +50,8 @@ from config.loader import (bot_cfg, connections_observer, ip_queue, wghub,
 from core.db.db_works import Client, ClientFactory, OrganizationFactory
 from core.db.enums import ClientStatusChoices, ProtocolType, SubscriptionType
 from core.logs import bot_logger
-from core.utils.date_utils import parse_time
+from core.utils.date_utils import (MSK_DATETIME_SECONDS_FORMAT,
+                                   fmt_msk_datetime, parse_time, utcnow)
 from core.utils.peers_utils import disable_peers, enable_peers
 from core.xray.remnawave_enums import remnawave_squads_list
 
@@ -254,7 +254,7 @@ async def extend_subscription_time_callback(callback: CallbackQuery, callback_da
         return
 
     if extend_users_subscription_time(client, time_to_add):
-        until = client.userdata.subscription_expiry.strftime("%d.%m.%Y %H:%M:%S")
+        until = fmt_msk_datetime(client.userdata.subscription_expiry, MSK_DATETIME_SECONDS_FORMAT)
         await callback.answer(f"✅ Подписка продлена до {until} (+{callback_data.extend_for})")
     else:
         await callback.answer(f"❓ Что-то пошло не так во время операции. Проверь логи.")
@@ -410,7 +410,7 @@ async def delete_user_confirm_callback(
         return
 
     expiry = client.userdata.subscription_expiry
-    if expiry and expiry > datetime.datetime.now():
+    if expiry and expiry > utcnow():
         await state.set_state(DeleteUserStates.confirm_active)
         # ! edit the same message: a new one would leave the first preview with live buttons
         await callback.message.edit_text(
@@ -682,7 +682,7 @@ async def org_remove_member_confirm_callback(callback: CallbackQuery, callback_d
         if xray_worker.remnawave:
             xray_worker.remnawave_update_user(
                 client.userdata,
-                expire_at=datetime.datetime.now()
+                expire_at=utcnow()
             )
 
         await callback.message.answer(f"✅ Пользователь с ID {member_id} был удалён из организации <code>{org.orgdata.name}</code>.")
@@ -965,7 +965,7 @@ async def extend_org_subscription_time_callback(callback: CallbackQuery, callbac
         return
 
     if extend_organization_subscription_time(org, time_to_add):
-        until = org.orgdata.subscription_expiry.strftime("%d.%m.%Y %H:%M:%S")
+        until = fmt_msk_datetime(org.orgdata.subscription_expiry, MSK_DATETIME_SECONDS_FORMAT)
         await callback.answer(f"✅ Подписка организации продлена до {until} (+{callback_data.extend_for}).")
     else:
         await callback.answer(f"❓ Что-то пошло не так во время операции. Проверь логи.")
@@ -1119,13 +1119,13 @@ async def select_broadcast_recipients(callback: CallbackQuery, callback_data: Br
             clients = [
                 client.userdata.user_id for client in ClientFactory.select_clients()
                 if client.userdata.subscription_expiry
-                and client.userdata.subscription_expiry > datetime.datetime.now()
+                and client.userdata.subscription_expiry > utcnow()
             ]
         case BroadcastEnum.SEND_TO_CLEAR_USERS:
             clients = [
                 client.userdata.user_id for client in ClientFactory.select_clients()
                 if client.userdata.subscription_expiry
-                and client.userdata.subscription_expiry > datetime.datetime.now()
+                and client.userdata.subscription_expiry > utcnow()
                 and client.userdata.subscription_type == SubscriptionType.CLEAR
             ]
         case _:

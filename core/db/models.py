@@ -1,4 +1,3 @@
-import datetime
 import secrets
 
 from peewee import (BooleanField, CharField, CompositeKey, DateTimeField,
@@ -8,6 +7,7 @@ from playhouse.sqlite_ext import AutoIncrementField, SqliteExtDatabase
 from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
                            ProtocolType, SubscriptionType)
 from core.logs import core_logger
+from core.utils.date_utils import utcnow
 
 db = SqliteExtDatabase(None, regexp_function=True)
 
@@ -32,7 +32,7 @@ class UserModel(BaseModel):
             (status.value, status.name) for status in ClientStatusChoices
         )
     )
-    registered_at = DateTimeField(default=datetime.datetime.now)
+    registered_at = DateTimeField(default=utcnow)
     subscription_type = CharField(default=None, null=True, choices=tuple(
         (subscription.value, subscription.name) for subscription in SubscriptionType)
     )
@@ -62,7 +62,7 @@ class OrganizationModel(BaseModel):
         if subscription is not SubscriptionType.ENTERPRISE)
     )
     """Type of subscription for every organization member. Currently unused. _Maaaaaaybe later_..."""
-    registered_at = DateTimeField(default=datetime.datetime.now)
+    registered_at = DateTimeField(default=utcnow)
 
     class Meta:
         table_name = "Organizations"

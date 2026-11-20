@@ -1,5 +1,4 @@
 import asyncio
-import datetime
 import tempfile
 from contextlib import suppress
 from pathlib import Path
@@ -30,6 +29,7 @@ from config.loader import (bot_cfg, cfg, connections_observer, db_cfg,
 from core.db.db_works import Client, ClientFactory, OrganizationFactory
 from core.db.enums import ClientStatusChoices, PeerStatusChoices, ProtocolType
 from core.logs import bot_logger
+from core.utils.date_utils import utcnow
 from core.utils.ip_utils import check_ip_address
 from core.utils.peers_utils import disable_peers, enable_peers
 from core.utils.uuid_utils import is_valid_uuid
@@ -46,7 +46,7 @@ router.message.middleware.register(LoggingMiddleware())
 @router.message(Command("dump"))
 async def dump_clients(message: Message):
     layout = "canary" if cfg.is_canary else "master"
-    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = utcnow().strftime("%Y%m%d_%H%M%S")
     output_name = f"clients_dump_{layout}_{timestamp}.csv"
 
     status_message = await message.answer("🗂️ Подготавливаю CSV-дамп клиентов...")

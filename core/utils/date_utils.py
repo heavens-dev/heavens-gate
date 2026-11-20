@@ -1,7 +1,34 @@
+import datetime
 import re
 from datetime import timedelta
 from typing import Optional
 
+UTC = datetime.timezone.utc
+MSK = datetime.timezone(datetime.timedelta(hours=3))
+
+MSK_DATE_FORMAT = "%d.%m.%Y"
+MSK_DATETIME_FORMAT = "%d.%m.%Y %H:%M"
+MSK_DATETIME_SECONDS_FORMAT = "%d.%m.%Y %H:%M:%S"
+
+
+def utcnow() -> datetime.datetime:
+    return datetime.datetime.now(UTC).replace(tzinfo=None)
+
+def to_msk(value: datetime.datetime) -> datetime.datetime:
+    return value.replace(tzinfo=UTC).astimezone(MSK)
+
+def fmt_msk_date(value: Optional[datetime.datetime]) -> str:
+    if value is None:
+        return ""
+    return to_msk(value).strftime(MSK_DATE_FORMAT)
+
+def fmt_msk_datetime(
+    value: Optional[datetime.datetime],
+    fmt: str = MSK_DATETIME_FORMAT
+) -> str:
+    if value is None:
+        return ""
+    return to_msk(value).strftime(fmt)
 
 # thanks to: https://stackoverflow.com/a/4628148
 def parse_time(time: str) -> Optional[timedelta]:

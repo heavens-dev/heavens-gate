@@ -6,6 +6,7 @@ import humanize
 from config.loader import xray_worker
 from core.db.db_works import OrganizationRepository
 from core.logs import bot_logger
+from core.utils.date_utils import fmt_msk_date, utcnow
 
 
 def build_organization_info(org_repo: OrganizationRepository) -> str:
@@ -21,9 +22,9 @@ def build_organization_info(org_repo: OrganizationRepository) -> str:
     owners = org_repo.get_owners()
 
     if org_repo.orgdata.subscription_expiry:
-        expire_time = f'Подписка истекает <b>{org_repo.orgdata.subscription_expiry.strftime("%d.%m.%Y")}</b>\n'
-        if org_repo.orgdata.subscription_expiry > datetime.datetime.now():
-            expire_time += f'Осталось времени: <b>{humanize.naturaldelta(org_repo.orgdata.subscription_expiry - datetime.datetime.now(), months=False)}</b>'
+        expire_time = f'Подписка истекает <b>{fmt_msk_date(org_repo.orgdata.subscription_expiry)}</b>\n'
+        if org_repo.orgdata.subscription_expiry > utcnow():
+            expire_time += f'Осталось времени: <b>{humanize.naturaldelta(org_repo.orgdata.subscription_expiry - utcnow(), months=False)}</b>'
         else:
             expire_time += "❌ Подписка истекла"
     else:
@@ -49,7 +50,7 @@ def extend_organization_subscription_time(org: OrganizationRepository, time_to_a
     Returns:
         bool: True if the operation was successful, False otherwise.
     """
-    now = datetime.datetime.now()
+    now = utcnow()
 
     if not isinstance(org.orgdata.subscription_expiry, datetime.datetime) or org.orgdata.subscription_expiry < now:
         org.orgdata.subscription_expiry = now

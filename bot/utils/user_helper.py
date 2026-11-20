@@ -11,6 +11,7 @@ from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
                            ProtocolType, SubscriptionType)
 from core.db.model_serializer import WireguardPeer
 from core.logs import bot_logger
+from core.utils.date_utils import fmt_msk_date, fmt_msk_datetime, utcnow
 from core.wg.wgconfig_helper import get_peer_config_str
 
 
@@ -82,9 +83,9 @@ def get_user_data_string(client: Client, is_admin: bool = False) -> list[str]:
     if client.userdata.subscription_type == SubscriptionType.ENTERPRISE:
         expire_time = "Доступ регулируется в соответствии с политикой организации"
     elif client.userdata.subscription_expiry:
-        expire_time = f'До: {client.userdata.subscription_expiry.strftime("%d.%m.%Y")}\n'
-        if client.userdata.subscription_expiry > datetime.datetime.now():
-            expire_time += f'Осталось времени: {humanize.naturaldelta(client.userdata.subscription_expiry - datetime.datetime.now(), months=False)}'
+        expire_time = f'До: {fmt_msk_date(client.userdata.subscription_expiry)}\n'
+        if client.userdata.subscription_expiry > utcnow():
+            expire_time += f'Осталось времени: {humanize.naturaldelta(client.userdata.subscription_expiry - utcnow(), months=False)}'
         else:
             expire_time += "❌ Время истекло"
     else:
@@ -108,7 +109,7 @@ def get_user_data_string(client: Client, is_admin: bool = False) -> list[str]:
 
     return [f"""ℹ️ <b>Информация об аккаунте</b>:
 <b>ID</b>: <code>{client.userdata.user_id}</code>
-📅 <b>Дата регистрации</b>: {client.userdata.registered_at.strftime("%d.%m.%Y в %H:%M")}
+📅 <b>Дата регистрации</b>: {fmt_msk_datetime(client.userdata.registered_at, "%d.%m.%Y в %H:%M (МСК)")}
 {org_str}
 """,
 f"""<b>Текущий статус</b>: {ClientStatusChoices.to_string(client.userdata.status)}
@@ -125,7 +126,7 @@ f"""<b>Текущий статус</b>: {ClientStatusChoices.to_string(client.us
 """]
 
 def extend_users_subscription_time(client: Client, time_to_add: datetime.timedelta) -> bool:
-    now = datetime.datetime.now()
+    now = utcnow()
 
     if not isinstance(client.userdata.subscription_expiry, datetime.datetime) or client.userdata.subscription_expiry < now:
         client.userdata.subscription_expiry = now

@@ -10,6 +10,7 @@ from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
 from core.db.model_serializer import (BasePeer, Organization, User,
                                       WireguardPeer, XrayPeer)
 from core.logs import core_logger
+from core.utils.date_utils import utcnow
 from core.utils.peers_utils import disable_peers
 from core.watchdog.object import CallableObject
 from core.watchdog.observer import EventObserver
@@ -106,7 +107,7 @@ class ConnectionEvents:
 
         Updates Client status to `ClientStatusChoices.STATUS_CONNECTED`
         and Peer status to `PeerStatusChoices.STATUS_DISCONNECTED`"""
-        current_time = datetime.datetime.now()
+        current_time = utcnow()
         client.set_peer_status(peer.peer_id, PeerStatusChoices.STATUS_CONNECTED)
         client.set_status(ClientStatusChoices.STATUS_CONNECTED)
         # avoid triggering connection event multiple times
@@ -286,8 +287,8 @@ class IntervalEvents:
             func = CallableObject(callback=func)
 
         while True:
-            now = datetime.datetime.now()
-            next_run = datetime.datetime.combine(datetime.date.today(), run_at)
+            now = utcnow()
+            next_run = datetime.datetime.combine(now.date(), run_at)
 
             if next_run < now:
                 next_run += datetime.timedelta(days=1)
@@ -298,7 +299,7 @@ class IntervalEvents:
             core_logger.info(f"Job {func.callback.__name__} done.")
 
     async def __check_users_expire_date(self):
-        now = datetime.datetime.now()
+        now = utcnow()
         for client in ClientFactory.select_clients():
             if client.userdata.subscription_type == SubscriptionType.ENTERPRISE:
                 continue
@@ -317,7 +318,7 @@ class IntervalEvents:
                 await self.expire_date_warning_observer.trigger(client)
 
     async def __check_organizations_expire_date(self):
-        now = datetime.datetime.now()
+        now = utcnow()
         for org in OrganizationFactory.select_organizations():
             if not isinstance(org.orgdata.subscription_expiry, datetime.datetime):
                 continue

@@ -8,6 +8,7 @@ from typing import Union
 
 from core.db.db_works import Client, ClientFactory
 from core.db.enums import ProtocolType, SubscriptionType
+from core.utils.date_utils import fmt_msk_date
 from core.utils.ip_utils import IPQueue
 from core.watchdog.events import ConnectionEvents
 from core.wg.wg_work import WGHub
@@ -25,7 +26,7 @@ def delete_preview_text(client: Client, *, warning: bool = False) -> str:
         str: HTML-formatted text for the preview message.
     """
     user = client.userdata
-    expiry = user.subscription_expiry.strftime("%d.%m.%Y") if user.subscription_expiry else "нет"
+    expiry = fmt_msk_date(user.subscription_expiry) if user.subscription_expiry else "нет"
     subscription = SubscriptionType.to_string(user.subscription_type) if user.subscription_type else "нет"
 
     text = (

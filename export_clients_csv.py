@@ -8,6 +8,8 @@ from configparser import ConfigParser
 from pathlib import Path
 from typing import Literal
 
+from core.utils.date_utils import utcnow
+
 STATUS_TEXT = {
     0: "created",
     1: "ip_blocked", # ! removed, it's here just for consistency
@@ -59,7 +61,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "-o",
         "--output",
-        default=f"clients_dump_{dt.datetime.now():%Y%m%d_%H%M%S}.csv",
+        default=f"clients_dump_{utcnow():%Y%m%d_%H%M%S}.csv",
         help="Path to output CSV file",
     )
     parser.add_argument(
@@ -322,7 +324,7 @@ def export_clients_dump(
     connection.row_factory = sqlite3.Row
 
     try:
-        export_time = now or dt.datetime.now()
+        export_time = now or utcnow()
         rows, resolved_layout = collect_rows(connection, export_time, layout)
         write_csv(rows, resolved_output_path, delimiter, encoding)
         return len(rows), resolved_layout, resolved_output_path.resolve()

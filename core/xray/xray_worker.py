@@ -21,6 +21,7 @@ from core.db.enums import PeerStatusChoices
 from core.db.model_serializer import User, XrayPeer
 from core.db.serializer_extensions import SerializerExtensions
 from core.logs import core_logger
+from core.utils.date_utils import utcnow
 from core.utils.uuid_utils import generate_deterministic_uuid_string
 from core.xray.remnawave_enums import remnawave_squads_list
 
@@ -516,7 +517,7 @@ class XrayWorker:
             self._run_async(self.remnawave.users.create_user(
                 CreateUserRequestDto(
                     username=self._remnawave_username(userdata.name, userdata.user_id),
-                    expire_at=userdata.subscription_expiry or datetime.datetime.now(),
+                    expire_at=userdata.subscription_expiry or utcnow(),
                     uuid=uuid,
                     active_internal_squads=remnawave_squads_list(userdata.subscription_type)
                 )
