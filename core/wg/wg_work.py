@@ -54,8 +54,16 @@ class WGHub:
         with core_logger.contextualize(peer=peer):
             core_logger.info("A new peer has appeared.")
 
+    def has_peer(self, peer: WireguardPeer) -> bool:
+        """Checks whether the peer is present in the WireGuard config."""
+        return peer.public_key in self.wgconfig.peers
+
     @apply_and_sync
     def enable_peer(self, peer: WireguardPeer):
+        if not self.has_peer(peer):
+            with core_logger.contextualize(peer=peer):
+                core_logger.warning("Peer is not present in the config, can't enable it.")
+            return
         self.wgconfig.enable_peer(peer.public_key)
         with core_logger.contextualize(peer=peer):
             core_logger.info("Peer enabled.")
@@ -64,12 +72,20 @@ class WGHub:
     @core_logger.catch()
     def enable_peers(self, peers: list[WireguardPeer]):
         for peer in peers:
+            if not self.has_peer(peer):
+                with core_logger.contextualize(peer=peer):
+                    core_logger.warning("Peer is not present in the config, can't enable it.")
+                continue
             self.wgconfig.enable_peer(peer.public_key)
         with core_logger.contextualize(peers=peers):
             core_logger.info("Peers enabled.")
 
     @apply_and_sync
     def disable_peer(self, peer: WireguardPeer):
+        if not self.has_peer(peer):
+            with core_logger.contextualize(peer=peer):
+                core_logger.warning("Peer is not present in the config, can't disable it.")
+            return
         self.wgconfig.disable_peer(peer.public_key)
         with core_logger.contextualize(peer=peer):
             core_logger.info("Peer disabled.")
@@ -77,6 +93,10 @@ class WGHub:
     @apply_and_sync
     def disable_peers(self, peers: list[WireguardPeer]):
         for peer in peers:
+            if not self.has_peer(peer):
+                with core_logger.contextualize(peer=peer):
+                    core_logger.warning("Peer is not present in the config, can't disable it.")
+                continue
             self.wgconfig.disable_peer(peer.public_key)
         with core_logger.contextualize(peers=peers):
             core_logger.info("Peers disabled.")

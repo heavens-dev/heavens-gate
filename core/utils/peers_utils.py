@@ -25,6 +25,32 @@ def enable_peers(
 
         client.set_peer_status(peer.peer_id, PeerStatusChoices.STATUS_DISCONNECTED)
 
+def enable_blocked_peers(
+        wghub: WGHub,
+        xray_worker: XrayWorker,
+        client: Client
+    ) -> int:
+    """Re-enables peers that were disabled by an expiry check.
+
+    Args:
+        wghub (WGHub): WireGuard hub to apply the changes to.
+        xray_worker (XrayWorker): Xray worker used for Xray peers.
+        client (Client): Client whose blocked peers should be restored.
+
+    Returns:
+        int: The number of peers that were enabled.
+    """
+    blocked_peers = [
+        peer for peer in client.get_all_peers(protocol_specific=True)
+        if peer.status == PeerStatusChoices.STATUS_BLOCKED
+    ]
+
+    if not blocked_peers:
+        return 0
+
+    enable_peers(wghub, xray_worker, blocked_peers, client)
+    return len(blocked_peers)
+
 def disable_peers(
         wghub: WGHub,
         xray_worker: XrayWorker,

@@ -4,6 +4,7 @@ from typing import Type
 
 class ClientStatusChoices(Enum):
     STATUS_CREATED = 0
+    STATUS_ACTIVE = 1
     STATUS_ACCOUNT_BLOCKED = 2
     STATUS_EXPIRED = 3
     STATUS_CONNECTED = 4
@@ -16,6 +17,8 @@ class ClientStatusChoices(Enum):
         match status:
             case status.STATUS_CREATED:
                 return "Аккаунт создан"
+            case status.STATUS_ACTIVE:
+                return "Аккаунт активен"
             case status.STATUS_ACCOUNT_BLOCKED:
                 return "Аккаунт заблокирован"
             case status.STATUS_EXPIRED:

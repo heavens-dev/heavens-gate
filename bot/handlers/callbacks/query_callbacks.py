@@ -253,6 +253,12 @@ async def extend_subscription_time_callback(callback: CallbackQuery, callback_da
         await callback.answer(f"❌ Неправильный формат времени: {callback_data.extend_for}")
         return
 
+    if client.userdata.status == ClientStatusChoices.STATUS_ACCOUNT_BLOCKED:
+        await callback.answer(
+            f"❌ Невозможно продлить подписку для заблокированного пользователя {client.userdata.name}. Разблокируй его сначала."
+        )
+        return
+
     if extend_users_subscription_time(client, time_to_add):
         until = fmt_msk_datetime(client.userdata.subscription_expiry, MSK_DATETIME_SECONDS_FORMAT)
         await callback.answer(f"✅ Подписка продлена до {until} (+{callback_data.extend_for})")
@@ -338,6 +344,9 @@ async def change_subscription_callback(callback: CallbackQuery, callback_data: U
 async def subscription_choice_callback(callback: CallbackQuery, callback_data: SubscriptionChoiceCallbackData):
     client = ClientFactory(user_id=callback_data.user_id).get_client()
     if client.set_subscription_type(callback_data.subscription):
+        # ? setting subscription type does not contradict with ACCOUNT_BLOCKED status
+        # ? so we don't check for it here,
+        # ? but we do check for it when extending subscription time
         if xray_worker.remnawave \
         and not xray_worker.remnawave_update_user(
             client.userdata,

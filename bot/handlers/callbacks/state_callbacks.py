@@ -18,7 +18,7 @@ from bot.utils.user_helper import (extend_users_subscription_time,
 from config.loader import (bot_cfg, bot_instance, ip_queue, wghub, xray_cfg,
                            xray_worker)
 from core.db.db_works import ClientFactory, OrganizationFactory
-from core.db.enums import ProtocolType
+from core.db.enums import ClientStatusChoices, ProtocolType
 from core.logs import bot_logger
 from core.utils.date_utils import parse_time
 
@@ -79,6 +79,13 @@ async def extend_usage_time_custom_entered(message: Message, state: FSMContext):
         return
 
     client = ClientFactory(user_id=user_id).get_client()
+
+    if client.userdata.status == ClientStatusChoices.STATUS_ACCOUNT_BLOCKED:
+        await message.answer(
+            f"❌ Невозможно продлить подписку для заблокированного пользователя {client.userdata.name}. "
+            "Разблокируй его сначала."
+        )
+        return
 
     if extend_users_subscription_time(client, time_to_add):
         await message.answer(f"✅ Время использования продлено на {message.text}.")
@@ -316,6 +323,12 @@ async def extend_org_subscription_time_custom_entered(message: Message, state: F
 
     if extend_organization_subscription_time(org, time_to_add):
         await message.answer(f"✅ Время использования организации продлено на {message.text}.")
+        if any(member.status == ClientStatusChoices.STATUS_ACCOUNT_BLOCKED
+                for member in org.get_members()):
+            await message.answer(
+                "⚠️ Внимание! Некоторые пользователи организации заблокированы вручную: "
+                "срок подписки им продлён, но блокировка снята не будет."
+            )
     else:
         await message.answer(f"❓ Что-то пошло не так во время операции. Проверь логи.")
 

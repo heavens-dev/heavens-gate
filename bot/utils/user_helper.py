@@ -5,13 +5,14 @@ import humanize
 from aiogram.types import BufferedInputFile
 from pydantic import ValidationError
 
-from config.loader import wireguard_server_config, xray_worker
+from config.loader import (connections_observer, wghub,
+                           wireguard_server_config, xray_worker)
 from core.db.db_works import Client, ClientFactory
 from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
                            ProtocolType, SubscriptionType)
 from core.db.model_serializer import WireguardPeer
-from core.logs import bot_logger
 from core.utils.date_utils import fmt_msk_date, fmt_msk_datetime, utcnow
+from core.utils.subscription_utils import renew_client_subscription
 from core.wg.wgconfig_helper import get_peer_config_str
 
 
@@ -126,28 +127,13 @@ f"""<b>Текущий статус</b>: {ClientStatusChoices.to_string(client.us
 """]
 
 def extend_users_subscription_time(client: Client, time_to_add: datetime.timedelta) -> bool:
-    now = utcnow()
-
-    if not isinstance(client.userdata.subscription_expiry, datetime.datetime) or client.userdata.subscription_expiry < now:
-        client.userdata.subscription_expiry = now
-
-    is_updated = client.set_subscription_expiry(client.userdata.subscription_expiry + time_to_add)
-
-    if not is_updated:
-        bot_logger.error(f"Couldn't update expire time for user {client.userdata.user_id}!")
-        return False
-
-    if xray_peers := client.get_xray_peers():
-        for peer in xray_peers:
-            xray_worker.update_peer(peer)
-
-    if xray_worker.remnawave:
-        xray_worker.remnawave_update_user(
-            client.userdata,
-            expire_at=client.userdata.subscription_expiry
-        )
-
-    return True
+    return renew_client_subscription(
+        client,
+        time_to_add,
+        wghub=wghub,
+        xray_worker=xray_worker,
+        connections_observer=connections_observer
+    )
 
 def get_peer_as_input_file(peer: WireguardPeer) -> BufferedInputFile:
     interface_args = {}

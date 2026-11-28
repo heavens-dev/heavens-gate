@@ -3,10 +3,10 @@ from typing import Optional
 
 import humanize
 
-from config.loader import xray_worker
+from config.loader import connections_observer, wghub, xray_worker
 from core.db.db_works import OrganizationRepository
-from core.logs import bot_logger
 from core.utils.date_utils import fmt_msk_date, utcnow
+from core.utils.subscription_utils import renew_organization_subscription
 
 
 def build_organization_info(org_repo: OrganizationRepository) -> str:
@@ -50,24 +50,10 @@ def extend_organization_subscription_time(org: OrganizationRepository, time_to_a
     Returns:
         bool: True if the operation was successful, False otherwise.
     """
-    now = utcnow()
-
-    if not isinstance(org.orgdata.subscription_expiry, datetime.datetime) or org.orgdata.subscription_expiry < now:
-        org.orgdata.subscription_expiry = now
-
-    new_expiry = org.orgdata.subscription_expiry + time_to_add
-
-    if not org.set_organization_expiry(new_expiry):
-        bot_logger.error(f"Couldn't update expire time for organization {org.orgdata.org_id}!")
-        return False
-
-    org.sync_subscription_to_members()
-
-    if xray_worker.remnawave:
-        for member in org.get_members():
-            xray_worker.remnawave_update_user(
-                member,
-                expire_at=new_expiry
-            )
-
-    return True
+    return renew_organization_subscription(
+        org,
+        time_to_add,
+        wghub=wghub,
+        xray_worker=xray_worker,
+        connections_observer=connections_observer
+    )

@@ -34,6 +34,7 @@ class StatusFilter(StrEnum):
             case StatusFilter.ACTIVE:
                 return (
                     ClientStatusChoices.STATUS_CREATED,
+                    ClientStatusChoices.STATUS_ACTIVE,
                     ClientStatusChoices.STATUS_CONNECTED,
                     ClientStatusChoices.STATUS_DISCONNECTED
                 )

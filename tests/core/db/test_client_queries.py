@@ -81,6 +81,7 @@ def test_status_filter(db):
     create_user("3", "c", status=ClientStatusChoices.STATUS_CONNECTED)
     create_user("4", "d", status=ClientStatusChoices.STATUS_CREATED)
     create_user("5", "e", status=ClientStatusChoices.STATUS_DISCONNECTED)
+    create_user("6", "f", status=ClientStatusChoices.STATUS_ACTIVE)
 
     blocked = select_users_page(status=StatusFilter.BLOCKED)
     expired = select_users_page(status=StatusFilter.EXPIRED)
@@ -88,7 +89,7 @@ def test_status_filter(db):
 
     assert [user.user_id for user in blocked.items] == ["1"]
     assert [user.user_id for user in expired.items] == ["2"]
-    assert sorted(user.user_id for user in active.items) == ["3", "4", "5"]
+    assert sorted(user.user_id for user in active.items) == ["3", "4", "5", "6"]
 
 
 def test_subscription_and_status_filters_combined(db):

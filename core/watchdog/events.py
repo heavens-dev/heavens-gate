@@ -241,7 +241,7 @@ class IntervalEvents:
             tick: datetime.timedelta = datetime.timedelta(seconds=60),
             reconcile_interval: datetime.timedelta = datetime.timedelta(minutes=5),
             warning_days: tuple[int, ...] = (3, 1),
-            org_warning_days: tuple[int, ...] = (7, 1),
+            org_warning_days: tuple[int, ...] = (7, 3, 1),
             grace: datetime.timedelta = datetime.timedelta(hours=24),
         ):
         self.expire_date_warning_observer = EventObserver(required_types=[Client])
@@ -348,10 +348,12 @@ class IntervalEvents:
                         NotificationRepository.skip_stale_notifications(owner.userdata.user_id, expiry, org_kinds)
                         days = tuple(d for d in self.org_warning_days if expiry - datetime.timedelta(days=d) > now)
                         NotificationRepository.plan_expiry_notifications(
-                            NotificationKindChoices.KIND_ORG_WARNING, owner.userdata.user_id, expiry, days)
-                        if expiry > now:
+                            NotificationKindChoices.KIND_ORG_WARNING, owner.userdata.user_id, expiry, days
+                        )
+                        if expiry > now - self.grace:
                             NotificationRepository.plan_expiry_notifications(
-                                NotificationKindChoices.KIND_ORG_BLOCK, owner.userdata.user_id, expiry, (0,))
+                                NotificationKindChoices.KIND_ORG_BLOCK, owner.userdata.user_id, expiry, (0,)
+                            )
                 except Exception:
                     core_logger.exception(f"reconcile failed for organization {org.orgdata.org_id}")
         except Exception:
@@ -402,7 +404,10 @@ class IntervalEvents:
             for row in NotificationRepository.select_due_notifications(now):
                 try:
                     client = ClientFactory(user_id=row.subject_id).get_client()
-                    if row.kind in (NotificationKindChoices.KIND_ORG_WARNING, NotificationKindChoices.KIND_ORG_BLOCK):
+                    if row.kind in (
+                        NotificationKindChoices.KIND_ORG_WARNING,
+                        NotificationKindChoices.KIND_ORG_BLOCK
+                    ):
                         org = client.get_owned_org() if client is not None else None
                         if org is None \
                                 or org.orgdata.subscription_expiry is None \
@@ -413,10 +418,12 @@ class IntervalEvents:
                             continue
                         if row.kind == NotificationKindChoices.KIND_ORG_WARNING:
                             await self.organization_expire_date_warning_observer.trigger(
-                                client.userdata, org.orgdata)
+                                client.userdata, org.orgdata
+                            )
                         else:
                             await self.organization_expire_date_block_observer.trigger(
-                                client.userdata, org.orgdata)
+                                client.userdata, org.orgdata
+                            )
                         continue
                     if client is None \
                             or client.userdata.status in (ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,

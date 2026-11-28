@@ -900,6 +900,33 @@ class OrganizationRepository(BaseModel):
             core_logger.error(f"Error while synchronizing subscription: {e}")
             return False
 
+    def set_status_to_members(self, status: ClientStatusChoices) -> bool:
+        """
+        Sets the given status to the members whose status is defined by the subscription state.
+
+        Only `STATUS_CREATED` and `STATUS_EXPIRED` members are updated: an admin block
+        has to be lifted explicitly, and a live connection state is owned by the watchdog.
+
+        Args:
+            status (ClientStatusChoices): The status to set for the matching members.
+
+        Returns:
+            bool: True if the operation was successful, False otherwise.
+        """
+        try:
+            (UserModel.update(status=status.value)
+             .where(
+                 UserModel.organization_id == self.orgdata.org_id,
+                 UserModel.status.in_((ClientStatusChoices.STATUS_CREATED.value,
+                                       ClientStatusChoices.STATUS_EXPIRED.value)),
+             )
+             .execute())
+            core_logger.info(f"Set status {status} to members of organization {self.orgdata.org_id}")
+            return True
+        except Exception as e:
+            core_logger.error(f"Error while setting status for members: {e}")
+            return False
+
 class OrganizationFactory(BaseModel):
     model_config = ConfigDict()
 

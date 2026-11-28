@@ -549,3 +549,33 @@ async def test_prune_removes_only_old_notification_rows(interval_events):
     await interval_events.prune_notification_rows()
 
     assert [Notification.model_validate(row).subject_id for row in NotificationModel.select()] == [2]
+
+
+@pytest.mark.asyncio
+async def test_org_block_row_is_planned_for_expiry_missed_by_downtime(interval_events):
+    expiry = (utcnow() - timedelta(hours=1)).replace(microsecond=0)
+    create_organization([1], expiry)
+
+    await interval_events.notifications_reconcile_tick()
+
+    blocks = list(NotificationModel.select().where(
+        NotificationModel.kind == NotificationKindChoices.KIND_ORG_BLOCK.value))
+    assert len(blocks) == 1
+    assert blocks[0].fire_at == expiry
+
+    triggered = AsyncMock()
+    interval_events.organization_expire_date_block_observer.register(triggered)
+    await interval_events.notifications_delivery_tick()
+
+    triggered.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_org_block_row_is_not_planned_beyond_grace(interval_events):
+    expiry = (utcnow() - timedelta(hours=30)).replace(microsecond=0)
+    create_organization([1], expiry)
+
+    await interval_events.notifications_reconcile_tick()
+
+    assert NotificationModel.select().where(
+        NotificationModel.kind == NotificationKindChoices.KIND_ORG_BLOCK.value).count() == 0
