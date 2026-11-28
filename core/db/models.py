@@ -4,7 +4,8 @@ from peewee import (BooleanField, CharField, CompositeKey, DateTimeField,
                     DeferredForeignKey, ForeignKeyField, IntegerField, Model)
 from playhouse.sqlite_ext import AutoIncrementField, SqliteExtDatabase
 
-from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
+from core.db.enums import (ClientStatusChoices, NotificationKindChoices,
+                           NotificationStatusChoices, PeerStatusChoices,
                            ProtocolType, SubscriptionType)
 from core.logs import core_logger
 from core.utils.date_utils import utcnow
@@ -129,6 +130,33 @@ class XrayPeerModel(BaseModel):
         table_name = "XrayPeers"
 
 
+class NotificationModel(BaseModel):
+    kind = CharField(
+        choices=tuple(
+            (status.value, status.name) for status in NotificationKindChoices
+        )
+    )
+    subject_id = ForeignKeyField(UserModel, backref="notifications", on_delete="CASCADE")
+    status = CharField(
+        default=NotificationStatusChoices.STATUS_PENDING.value,
+        choices=tuple(
+            (status.value, status.name) for status in NotificationStatusChoices
+        )
+    )
+    threshold = IntegerField(default=0)
+    """Initial days before expiry when this notification fires.
+    Value of 0 means the block notification at the time of expiry.
+    1 means the notification will fire 1 day before expiry, and so on."""
+    expiry_date = DateTimeField()
+    """Subscription expiry this row was planned for."""
+    fire_at = DateTimeField()
+    created_at = DateTimeField(default=utcnow)
+
+    class Meta:
+        table_name = "Notifications"
+        primary_key = CompositeKey("kind", "subject_id", "threshold", "expiry_date")
+
+
 def init_db(path: str):
     db.init(database=path, pragmas={
         "foreign_keys": 1,
@@ -143,7 +171,8 @@ def init_db(path: str):
         OrganizationModel,
         OrganizationOwnerModel,
         WireguardPeerModel,
-        XrayPeerModel
+        XrayPeerModel,
+        NotificationModel,
     ))
     core_logger.info(f"Database initialized at {path}")
     return db

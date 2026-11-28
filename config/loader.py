@@ -1,3 +1,5 @@
+import datetime
+
 import humanize.i18n
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -94,4 +96,12 @@ connections_observer = ConnectionEvents(
     connected_only_listen_timer=core_cfg.connection_connected_only_listen_timer
 )
 
-interval_observer = IntervalEvents(wghub, xray_worker)
+interval_observer = IntervalEvents(
+    wghub,
+    xray_worker,
+    tick=datetime.timedelta(seconds=core_cfg.expiry_tick_seconds),
+    reconcile_interval=datetime.timedelta(minutes=core_cfg.expiry_reconcile_interval_minutes),
+    warning_days=core_cfg.expiry_warning_days,
+    org_warning_days=core_cfg.org_expiry_warning_days,
+    grace=datetime.timedelta(hours=core_cfg.expiry_warning_grace_hours)
+)

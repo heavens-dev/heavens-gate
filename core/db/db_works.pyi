@@ -3,10 +3,10 @@ from typing import Optional, Union
 
 from pydantic import BaseModel
 
-from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
-                           SubscriptionType)
-from core.db.model_serializer import (BasePeer, Organization, User,
-                                      WireguardPeer, XrayPeer)
+from core.db.enums import (ClientStatusChoices, NotificationKindChoices,
+                           PeerStatusChoices, SubscriptionType)
+from core.db.model_serializer import (BasePeer, Notification, Organization,
+                                      User, WireguardPeer, XrayPeer)
 
 class Client(BaseModel):
     userdata: User
@@ -49,6 +49,9 @@ class ClientFactory(BaseModel):
 
     @staticmethod
     def select_clients() -> list[Client]: ...
+
+    @staticmethod
+    def select_expiring_clients(horizon: datetime.datetime) -> list[Client]: ...
 
     @staticmethod
     def get_peer_by_id(peer_id: int, protocol_specific: bool = False) \
@@ -109,4 +112,38 @@ class OrganizationFactory:
     @staticmethod
     def select_organizations() -> list[OrganizationRepository]: ...
     @staticmethod
+    def select_expiring_organizations(horizon: datetime.datetime) -> list[OrganizationRepository]: ...
+    @staticmethod
     def delete_organization(org_id: int) -> bool: ...
+
+class NotificationRepository:
+    @staticmethod
+    def add_notification(
+        kind: NotificationKindChoices,
+        subject_id: int,
+        expiry_date: datetime.datetime,
+        threshold: int,
+    ) -> Notification: ...
+    @staticmethod
+    def plan_expiry_notifications(
+        kind: NotificationKindChoices,
+        subject_id: int,
+        expiry_date: datetime.datetime,
+        warning_days: tuple[int, ...],
+    ) -> None: ...
+    @staticmethod
+    def select_due_notifications(now: datetime.datetime) -> list[Notification]: ...
+    @staticmethod
+    def skip_notification(notification: Notification) -> None: ...
+    @staticmethod
+    def skip_stale_notifications(
+        subject_id: int,
+        current_expiry: datetime.datetime,
+        kinds: tuple[NotificationKindChoices, ...],
+    ) -> int: ...
+    @staticmethod
+    def skip_overdue_notifications(now: datetime.datetime, grace: datetime.timedelta) -> int: ...
+    @staticmethod
+    def claim_notification(notification: Notification) -> bool: ...
+    @staticmethod
+    def prune_notifications(older_than: datetime.datetime) -> int: ...

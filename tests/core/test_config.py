@@ -72,6 +72,11 @@ def test_load_config(config_path):
     assert core_cfg.connection_connected_only_listen_timer == 1
     assert core_cfg.logs_path == "./logs"
     assert core_cfg.connection_update_timer == 5
+    assert core_cfg.expiry_tick_seconds == 60
+    assert core_cfg.expiry_reconcile_interval_minutes == 5
+    assert core_cfg.expiry_warning_days == (3, 1)
+    assert core_cfg.org_expiry_warning_days == (7, 3, 1)
+    assert core_cfg.expiry_warning_grace_hours == 24
 
     xray_cfg = config.get_xray_server_config()
     assert xray_cfg.host == "27.27.27.27"
@@ -84,3 +89,14 @@ def test_load_config(config_path):
     assert xray_cfg.ignore_xui_api is True
     assert xray_cfg.remnawave_token == "api_key"
     assert xray_cfg.remnawave_base_url == "https://remnawave.example.com"
+
+
+def test_expiry_settings(tmp_path):
+    path = tmp_path / "config.conf"
+    path.write_text("[core]\nexpiry_warning_days=1,3\n", encoding="utf-8")
+    core = Config(str(path)).get_core_config()
+    assert core.expiry_warning_days == (1, 3)
+    assert core.org_expiry_warning_days == (7, 3, 1)
+    assert core.expiry_tick_seconds == 60
+    assert core.expiry_reconcile_interval_minutes == 5
+    assert core.expiry_warning_grace_hours == 24

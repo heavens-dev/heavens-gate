@@ -4,9 +4,10 @@ from typing import Callable, Coroutine, Union
 
 from icmplib import async_ping
 
-from core.db.db_works import Client, ClientFactory, OrganizationFactory
-from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
-                           ProtocolType, SubscriptionType)
+from core.db.db_works import (Client, ClientFactory, NotificationRepository,
+                              OrganizationFactory)
+from core.db.enums import (ClientStatusChoices, NotificationKindChoices,
+                           PeerStatusChoices, ProtocolType, SubscriptionType)
 from core.db.model_serializer import (BasePeer, Organization, User,
                                       WireguardPeer, XrayPeer)
 from core.logs import core_logger
@@ -233,24 +234,39 @@ class ConnectionEvents:
 
 
 class IntervalEvents:
-    def __init__(self, wg_hub: WGHub, xray: XrayWorker):
+    def __init__(
+            self,
+            wg_hub: WGHub,
+            xray: XrayWorker,
+            tick: datetime.timedelta = datetime.timedelta(seconds=60),
+            reconcile_interval: datetime.timedelta = datetime.timedelta(minutes=5),
+            warning_days: tuple[int, ...] = (3, 1),
+            org_warning_days: tuple[int, ...] = (7, 1),
+            grace: datetime.timedelta = datetime.timedelta(hours=24),
+        ):
         self.expire_date_warning_observer = EventObserver(required_types=[Client])
-        """Observer triggers if there's one day left before blocking user. Requires `Client` as an argument."""
+        """Observer triggers when a subscription expiry warning is due. Requires `Client` as an argument."""
         self.expire_date_block_observer = EventObserver(required_types=[Client])
         """Observer triggers if the expiration date has passed. Requires `Client` as an argument."""
 
-        self.organization_expire_date_warning_observer = EventObserver(required_types=[User, Organization, int])
-        """Observer triggers if there's one day left before blocking organization.
-        Requires `User`, `Organization` and `int` as arguments."""
+        self.organization_expire_date_warning_observer = EventObserver(required_types=[User, Organization])
+        """Observer triggers when an organization subscription expiry warning is due.
+        Requires `User` and `Organization` as arguments."""
         self.organization_expire_date_block_observer = EventObserver(required_types=[User, Organization])
         """Observer triggers if the expiration date of an organization has passed. Requires `User` and `Organization` as arguments."""
 
         self.wg_hub = wg_hub
         self.xray = xray
 
+        self.tick = tick # in seconds
+        self.reconcile_interval = reconcile_interval # in minutes
+        self.warning_days = warning_days
+        self.org_warning_days = org_warning_days
+        self.grace = grace
+
     async def interval_runner(
-            self, func: Union[CallableObject, Callable, Coroutine], interval: datetime.timedelta, *args, **kwargs
-        ):
+        self, func: Union[CallableObject, Callable, Coroutine], interval: datetime.timedelta, *args, **kwargs
+    ):
         """
         Periodically executes a given function at specified intervals.
         Args:
@@ -266,15 +282,15 @@ class IntervalEvents:
 
         while True:
             await func.call(*args, **kwargs)
-            core_logger.info(f"Interval check for job {func.callback.__name__} done. Sleeping for {interval}.")
+            core_logger.debug(f"Interval check for job {func.callback.__name__} done. Sleeping for {interval}.")
             await asyncio.sleep(interval.total_seconds())
 
     async def scheduled_runner(
-            self,
-            func: Union[CallableObject, Callable, Coroutine],
-            run_at: datetime.time,
-            *args, **kwargs
-        ):
+        self,
+        func: Union[CallableObject, Callable, Coroutine],
+        run_at: datetime.time,
+        *args, **kwargs
+    ):
         """
         Asynchronously runs a scheduled function at a specified time every day.
         Args:
@@ -298,51 +314,134 @@ class IntervalEvents:
             await func.call(*args, **kwargs)
             core_logger.info(f"Job {func.callback.__name__} done.")
 
-    async def __check_users_expire_date(self):
+    async def notifications_reconcile_tick(self):
         now = utcnow()
-        for client in ClientFactory.select_clients():
-            if client.userdata.subscription_type == SubscriptionType.ENTERPRISE:
-                continue
-            if not isinstance(client.userdata.subscription_expiry, datetime.datetime) or \
-               client.userdata.status == ClientStatusChoices.STATUS_ACCOUNT_BLOCKED:
-                continue
+        horizon = now + datetime.timedelta(days=max(*self.warning_days, *self.org_warning_days)) + self.grace
+        try:
+            NotificationRepository.skip_overdue_notifications(now, self.grace)
+            for client in ClientFactory.select_expiring_clients(horizon):
+                userdata = client.userdata
+                try:
+                    if userdata.status in (ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,
+                                           ClientStatusChoices.STATUS_EXPIRED) \
+                       or userdata.subscription_type == SubscriptionType.ENTERPRISE:
+                        continue
+                    expiry = userdata.subscription_expiry
+                    if not isinstance(expiry, datetime.datetime):
+                        continue
+                    NotificationRepository.skip_stale_notifications(
+                        userdata.user_id, expiry, (NotificationKindChoices.KIND_WARNING,)
+                    )
+                    days = tuple(d for d in self.warning_days if expiry - datetime.timedelta(days=d) > now)
+                    NotificationRepository.plan_expiry_notifications(
+                        NotificationKindChoices.KIND_WARNING, userdata.user_id, expiry, days
+                    )
+                except Exception:
+                    core_logger.exception(f"reconcile failed for user {userdata.user_id}")
+            for org in OrganizationFactory.select_expiring_organizations(horizon):
+                expiry = org.orgdata.subscription_expiry
+                try:
+                    if not isinstance(expiry, datetime.datetime):
+                        continue
+                    for owner in org.get_owners(as_client=True):
+                        org_kinds = (NotificationKindChoices.KIND_ORG_WARNING, NotificationKindChoices.KIND_ORG_BLOCK)
+                        NotificationRepository.skip_stale_notifications(owner.userdata.user_id, expiry, org_kinds)
+                        days = tuple(d for d in self.org_warning_days if expiry - datetime.timedelta(days=d) > now)
+                        NotificationRepository.plan_expiry_notifications(
+                            NotificationKindChoices.KIND_ORG_WARNING, owner.userdata.user_id, expiry, days)
+                        if expiry > now:
+                            NotificationRepository.plan_expiry_notifications(
+                                NotificationKindChoices.KIND_ORG_BLOCK, owner.userdata.user_id, expiry, (0,))
+                except Exception:
+                    core_logger.exception(f"reconcile failed for organization {org.orgdata.org_id}")
+        except Exception:
+            core_logger.exception("notifications reconcile failed")
 
-            if client.userdata.subscription_expiry.date() <= now.date():
-                core_logger.info(f"Blocking user {client.userdata.name} due to expired account.")
-                client.set_status(ClientStatusChoices.STATUS_ACCOUNT_BLOCKED)
-                peers = client.get_all_peers(protocol_specific=True)
-                disable_peers(self.wg_hub, self.xray, peers, client=client)
-                await self.expire_date_block_observer.trigger(client)
-            elif (client.userdata.subscription_expiry - datetime.timedelta(days=1)).date() <= now.date():
-                core_logger.info(f"Warning user {client.userdata.name} about the expiration date.")
-                await self.expire_date_warning_observer.trigger(client)
-
-    async def __check_organizations_expire_date(self):
+    async def expiry_block_tick(self):
         now = utcnow()
-        for org in OrganizationFactory.select_organizations():
-            if not isinstance(org.orgdata.subscription_expiry, datetime.datetime):
-                continue
+        try:
+            for client in ClientFactory.select_expiring_clients(now):
+                userdata = client.userdata
+                try:
+                    if userdata.status in (ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,
+                                           ClientStatusChoices.STATUS_EXPIRED):
+                        continue
+                    if userdata.subscription_type == SubscriptionType.ENTERPRISE:
+                        continue
+                    peers = client.get_all_peers(protocol_specific=True)
+                    disable_peers(self.wg_hub, self.xray, peers, client=client)
+                    client.set_status(ClientStatusChoices.STATUS_EXPIRED)
+                    core_logger.info(f"Blocking user {userdata.name} due to expired account.")
+                    await self.expire_date_block_observer.trigger(client)
+                except Exception:
+                    core_logger.exception(f"expiry block failed for user {userdata.user_id}")
+            for org in OrganizationFactory.select_expiring_organizations(now):
+                try:
+                    members = org.get_members(as_client=True)
+                    if any(m.userdata.status not in (ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,
+                                                     ClientStatusChoices.STATUS_EXPIRED) for m in members):
+                        for member in members:
+                            if member.userdata.status in (ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,
+                                                          ClientStatusChoices.STATUS_EXPIRED):
+                                continue
+                            try:
+                                peers = member.get_all_peers(protocol_specific=True)
+                                disable_peers(self.wg_hub, self.xray, peers, client=member)
+                                member.set_status(ClientStatusChoices.STATUS_EXPIRED)
+                            except Exception:
+                                core_logger.exception(
+                                    f"expiry block failed for user {member.userdata.user_id}")
+                except Exception:
+                    core_logger.exception(f"expiry block failed for organization {org.orgdata.org_id}")
+        except Exception:
+            core_logger.exception("expiry block tick failed")
 
-            owners = org.get_owners()
+    async def notifications_delivery_tick(self):
+        now = utcnow()
+        try:
+            for row in NotificationRepository.select_due_notifications(now):
+                try:
+                    client = ClientFactory(user_id=row.subject_id).get_client()
+                    if row.kind in (NotificationKindChoices.KIND_ORG_WARNING, NotificationKindChoices.KIND_ORG_BLOCK):
+                        org = client.get_owned_org() if client is not None else None
+                        if org is None \
+                                or org.orgdata.subscription_expiry is None \
+                                or org.orgdata.subscription_expiry.replace(microsecond=0) != row.expiry_date:
+                            NotificationRepository.skip_notification(row)
+                            continue
+                        if not NotificationRepository.claim_notification(row):
+                            continue
+                        if row.kind == NotificationKindChoices.KIND_ORG_WARNING:
+                            await self.organization_expire_date_warning_observer.trigger(
+                                client.userdata, org.orgdata)
+                        else:
+                            await self.organization_expire_date_block_observer.trigger(
+                                client.userdata, org.orgdata)
+                        continue
+                    if client is None \
+                            or client.userdata.status in (ClientStatusChoices.STATUS_ACCOUNT_BLOCKED,
+                                                          ClientStatusChoices.STATUS_EXPIRED) \
+                            or client.userdata.subscription_type == SubscriptionType.ENTERPRISE \
+                            or client.userdata.subscription_expiry is None \
+                            or client.userdata.subscription_expiry.replace(microsecond=0) != row.expiry_date:
+                        NotificationRepository.skip_notification(row)
+                        continue
+                    if NotificationRepository.claim_notification(row):
+                        await self.expire_date_warning_observer.trigger(client)
+                except Exception:
+                    core_logger.exception(f"notification delivery failed for {row.kind}/{row.subject_id}")
+        except Exception:
+            core_logger.exception("notification delivery tick failed")
 
-            # ? should we consider sending a block message to members?
-            if org.orgdata.subscription_expiry.date() <= now.date():
-                core_logger.info(f"Blocking organization {org.orgdata.name} members due to expired subscription.")
-                members: list[Client] = org.get_members(as_client=True)
-                for member in members:
-                    member.set_status(ClientStatusChoices.STATUS_ACCOUNT_BLOCKED)
-                    peers = member.get_all_peers(protocol_specific=True)
-                    disable_peers(self.wg_hub, self.xray, peers, client=member)
-                for owner in owners:
-                    await self.organization_expire_date_block_observer.trigger(owner, org.orgdata)
-            # ? warning three days prior to expiration date
-            elif (org.orgdata.subscription_expiry - datetime.timedelta(days=3)).date() <= now.date():
-                days_left = (org.orgdata.subscription_expiry - now).days
-                core_logger.info(f"Warning organization {org.orgdata.name} about the expiration date.")
-                for owner in owners:
-                    await self.organization_expire_date_warning_observer.trigger(owner, org.orgdata, days_left)
+    async def prune_notification_rows(self):
+        try:
+            NotificationRepository.prune_notifications(utcnow() - datetime.timedelta(days=90))
+        except Exception:
+            core_logger.exception("notification rows pruning failed")
 
     async def run_checkers(self):
         async with asyncio.TaskGroup() as group:
-            group.create_task(self.scheduled_runner(self.__check_users_expire_date, datetime.time(3, 0)))
-            group.create_task(self.scheduled_runner(self.__check_organizations_expire_date, datetime.time(3, 0)))
+            group.create_task(self.interval_runner(self.notifications_reconcile_tick, self.reconcile_interval))
+            group.create_task(self.interval_runner(self.expiry_block_tick, self.tick))
+            group.create_task(self.interval_runner(self.notifications_delivery_tick, self.tick))
+            group.create_task(self.scheduled_runner(self.prune_notification_rows, datetime.time(3, 0)))

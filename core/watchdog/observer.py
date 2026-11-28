@@ -2,6 +2,7 @@ import inspect
 import warnings
 from typing import Any, Callable, Coroutine, Union
 
+from core.logs import core_logger
 from core.watchdog.object import CallableObject, Callback
 
 
@@ -39,7 +40,10 @@ class EventObserver:
     async def trigger(self, *args, **kwargs):
         """Propagate event to handlers."""
         for handler in self.__event_handlers:
-            await handler.call(*args, **kwargs)
+            try:
+                await handler.call(*args, **kwargs)
+            except Exception:
+                core_logger.exception(f"Event handler {handler.callback.__name__} failed")
 
     def __call__(self):
         """Decorator for registering event handlers."""

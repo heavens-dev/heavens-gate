@@ -1051,6 +1051,7 @@ async def org_contact_org_confirm_callback(callback: CallbackQuery, callback_dat
     message: str = data["message"]
 
     await callback.answer()
+    await callback.message.delete()
     await state.clear()
     if callback_data.answer == YesOrNoEnum.ANSWER_NO:
         await callback.message.answer("❌ Отправка сообщения отменена.")

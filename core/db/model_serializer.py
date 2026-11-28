@@ -4,9 +4,11 @@ from typing import Any, Optional, Union
 from pydantic import (BaseModel, ConfigDict, Field, field_validator,
                       model_validator)
 
-from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
+from core.db.enums import (ClientStatusChoices, NotificationKindChoices,
+                           NotificationStatusChoices, PeerStatusChoices,
                            ProtocolType, SubscriptionType)
 from core.db.models import OrganizationModel, PeerModel
+from core.utils.date_utils import utcnow
 
 
 class User(BaseModel):
@@ -138,3 +140,40 @@ class XrayPeer(BasePeer):
     flow: str
     hash_id: str
     """Unique hash ID for the peer, used for identification in Xray. Generated as a URL-safe token."""
+
+
+class Notification(BaseModel):
+    """A data model representing a notification entity.
+    This class defines the structure for notification data, including its kind,
+    subject, status, and timing information.
+
+    Attributes:
+        kind (NotificationKindChoices): Type of notification.
+        subject_id (int): Identifier of the subject associated with this notification.
+        status (NotificationStatusChoices): Current status of the notification.
+        threshold (int): Initial days before expiry when this notification fires.
+        fire_at (datetime): Timestamp when the notification is scheduled to fire.
+        expiry_date (datetime): Subscription expiry date this notification is planned for.
+        created_at (datetime): Timestamp when the notification was planned.
+    """
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: NotificationKindChoices
+    subject_id: int
+    status: NotificationStatusChoices = Field(default=NotificationStatusChoices.STATUS_PENDING)
+    threshold: int
+    """Initial days before expiry when this notification fires.
+    Value of 0 means the block notification at the time of expiry.
+    1 means the notification will fire 1 day before expiry, and so on."""
+    fire_at: datetime
+    expiry_date: datetime
+    """Subscription expiry this row was planned for."""
+    created_at: datetime = Field(default_factory=utcnow)
+
+    @field_validator("subject_id", mode="before")
+    @classmethod
+    def validate_subject_id(cls, value: Any) -> Any:
+        """Coerce a peewee FK object to its id when reading from attributes."""
+        if hasattr(value, "user_id"):
+            return value.user_id
+        return value

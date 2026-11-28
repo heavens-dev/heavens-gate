@@ -83,3 +83,15 @@ class SubscriptionType(StrEnum):
                 "⚠️ На конфигурации, созданные для этой подписки может быть установлен лимит по скорости и трафику."
             case _:
                 return "Нет описания для этого типа подписки."
+
+
+class NotificationStatusChoices(StrEnum):
+    STATUS_PENDING = "pending"
+    STATUS_SENT = "sent"
+    STATUS_SKIPPED = "skipped"
+
+
+class NotificationKindChoices(StrEnum):
+    KIND_WARNING = "warning"
+    KIND_ORG_WARNING = "org_warning"
+    KIND_ORG_BLOCK = "org_block"

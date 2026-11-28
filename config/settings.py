@@ -51,8 +51,18 @@ class Config:
             connection_listen_timer=self.cfg.getint("core", "connection_listen_timer", fallback=120),
             connection_update_timer=self.cfg.getint("core", "connection_update_timer", fallback=360),
             connection_connected_only_listen_timer=self.cfg.getint("core", "connection_connected_only_listen_timer", fallback=60),
-            logs_path=self.cfg.get("core", "logs_path", fallback="./logs")
+            logs_path=self.cfg.get("core", "logs_path", fallback="./logs"),
+            expiry_tick_seconds=self.cfg.getint("core", "expiry_tick_seconds", fallback=60),
+            expiry_reconcile_interval_minutes=self.cfg.getint("core", "expiry_reconcile_interval_minutes", fallback=5),
+            expiry_warning_days=self.get_int_tuple("core", "expiry_warning_days", fallback=(3, 1)),
+            org_expiry_warning_days=self.get_int_tuple("core", "org_expiry_warning_days", fallback=(7, 3, 1)),
+            expiry_warning_grace_hours=self.cfg.getint("core", "expiry_warning_grace_hours", fallback=24),
         )
+
+    def get_int_tuple(self, section: str, option: str, fallback: tuple[int, ...]) -> tuple[int, ...]:
+        raw = self.cfg.get(section, option, fallback="")
+        values = tuple(int(part.strip()) for part in raw.split(",") if part.strip())
+        return values or fallback
 
     def get_xray_server_config(self):
         return self.XrayServer(
@@ -185,8 +195,18 @@ class Config:
                      connection_listen_timer: int,
                      connection_update_timer: int,
                      connection_connected_only_listen_timer: int,
-                     logs_path: str):
+                     logs_path: str,
+                     expiry_tick_seconds: int,
+                     expiry_reconcile_interval_minutes: int,
+                     expiry_warning_days: tuple[int, ...],
+                     org_expiry_warning_days: tuple[int, ...],
+                     expiry_warning_grace_hours: int):
             self.connection_listen_timer = connection_listen_timer
             self.connection_update_timer = connection_update_timer
             self.connection_connected_only_listen_timer = connection_connected_only_listen_timer
             self.logs_path = logs_path
+            self.expiry_tick_seconds = expiry_tick_seconds
+            self.expiry_reconcile_interval_minutes = expiry_reconcile_interval_minutes
+            self.expiry_warning_days = expiry_warning_days
+            self.org_expiry_warning_days = org_expiry_warning_days
+            self.expiry_warning_grace_hours = expiry_warning_grace_hours

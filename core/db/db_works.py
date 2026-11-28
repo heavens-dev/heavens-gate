@@ -3,17 +3,18 @@ import random
 import secrets
 from typing import Optional, Union
 
-from peewee import DoesNotExist
+from peewee import DoesNotExist, IntegrityError
 from playhouse.shortcuts import model_to_dict
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
-from core.db.enums import (ClientStatusChoices, PeerStatusChoices,
+from core.db.enums import (ClientStatusChoices, NotificationKindChoices,
+                           NotificationStatusChoices, PeerStatusChoices,
                            ProtocolType, SubscriptionType)
-from core.db.model_serializer import (BasePeer, Organization, User,
-                                      WireguardPeer, XrayPeer)
-from core.db.models import (OrganizationModel, OrganizationOwnerModel,
-                            PeerModel, UserModel, WireguardPeerModel,
-                            XrayPeerModel, db)
+from core.db.model_serializer import (BasePeer, Notification, Organization,
+                                      User, WireguardPeer, XrayPeer)
+from core.db.models import (NotificationModel, OrganizationModel,
+                            OrganizationOwnerModel, PeerModel, UserModel,
+                            WireguardPeerModel, XrayPeerModel, db)
 from core.logs import core_logger
 from core.wg.keygen import (generate_preshared_key, generate_private_key,
                             generate_public_key)
@@ -543,6 +544,25 @@ class ClientFactory(BaseModel):
         return [Client(model=i, userdata=User.model_validate(i)) for i in UserModel.select()]
 
     @staticmethod
+    def select_expiring_clients(horizon: datetime.datetime) -> list[Client]:
+        """
+        Retrieves clients whose subscription expires at or before the given moment.
+
+        Args:
+            horizon (datetime.datetime): The latest subscription expiry to include.
+
+        Returns:
+            list[Client]: A list of Client objects with a subscription expiry.
+        """
+        clients = (UserModel
+                   .select()
+                   .where(UserModel.subscription_expiry.is_null(False),
+                          UserModel.subscription_expiry <= horizon,
+                          UserModel.status.not_in((ClientStatusChoices.STATUS_ACCOUNT_BLOCKED.value,
+                                                   ClientStatusChoices.STATUS_EXPIRED.value))))
+        return [Client(model=i, userdata=User.model_validate(i)) for i in clients]
+
+    @staticmethod
     def get_peer_by_id(peer_id: int, protocol_specific: bool = False) -> Optional[BasePeer]:
         try:
             model: PeerModel = PeerModel.get(PeerModel.id == peer_id)
@@ -909,6 +929,16 @@ class OrganizationFactory(BaseModel):
         return [OrganizationRepository(model=org, orgdata=Organization.model_validate(org)) for org in OrganizationModel.select()]
 
     @staticmethod
+    def select_expiring_organizations(horizon: datetime.datetime) -> list[OrganizationRepository]:
+        """Retrieves organizations whose subscription expires at or before the given moment."""
+        organizations = (OrganizationModel
+                         .select()
+                         .where(OrganizationModel.subscription_expiry.is_null(False),
+                                OrganizationModel.subscription_expiry <= horizon))
+        return [OrganizationRepository(model=org, orgdata=Organization.model_validate(org))
+                for org in organizations]
+
+    @staticmethod
     def delete_organization(org_id: int) -> bool:
         try:
             org = OrganizationModel.get(OrganizationModel.id == org_id)
@@ -917,3 +947,118 @@ class OrganizationFactory(BaseModel):
         except DoesNotExist:
             core_logger.info(f"Organization with ID {org_id} not found.")
             return False
+
+
+class NotificationRepository(BaseModel):
+    @staticmethod
+    def add_notification(
+        kind: NotificationKindChoices,
+        subject_id: int,
+        expiry_date: datetime.datetime,
+        threshold: int,
+    ) -> Notification:
+        expiry_date = expiry_date.replace(microsecond=0)
+        fire_at = expiry_date - datetime.timedelta(days=threshold)
+        try:
+            model = NotificationModel.create(
+                kind=kind.value,
+                subject_id=subject_id,
+                threshold=threshold,
+                expiry_date=expiry_date,
+                fire_at=fire_at,
+            )
+        except IntegrityError:
+            model = NotificationModel.get_or_none(
+                NotificationModel.kind == kind.value,
+                NotificationModel.subject_id == subject_id,
+                NotificationModel.threshold == threshold,
+                NotificationModel.expiry_date == expiry_date,
+            )
+            if model is None:
+                raise
+        return Notification.model_validate(model)
+
+    @staticmethod
+    def plan_expiry_notifications(
+        kind: NotificationKindChoices,
+        subject_id: int,
+        expiry_date: datetime.datetime,
+        warning_days: tuple[int, ...],
+    ) -> None:
+        """Plans notifications for a given expiry date and thresholds."""
+        for threshold in warning_days:
+            NotificationRepository.add_notification(kind, subject_id, expiry_date, threshold)
+
+    @staticmethod
+    def select_due_notifications(now: datetime.datetime) -> list[Notification]:
+        """Retrieves all notifications that are due to be fired at
+        or before the specified time and have a pending status."""
+        due_notifications = NotificationModel.select().where(
+            NotificationModel.fire_at <= now,
+            NotificationModel.status == NotificationStatusChoices.STATUS_PENDING.value
+        )
+        return [Notification.model_validate(notification) for notification in due_notifications]
+
+    @staticmethod
+    def skip_notification(notification: Notification) -> None:
+        """Marks a pending notification as skipped."""
+        (NotificationModel.update(status=NotificationStatusChoices.STATUS_SKIPPED.value)
+         .where(
+             NotificationModel.kind == notification.kind.value,
+             NotificationModel.subject_id == notification.subject_id,
+             NotificationModel.threshold == notification.threshold,
+             NotificationModel.expiry_date == notification.expiry_date,
+             NotificationModel.status == NotificationStatusChoices.STATUS_PENDING.value,
+         )
+         .execute())
+
+    @staticmethod
+    def skip_stale_notifications(
+        subject_id: int,
+        current_expiry: datetime.datetime,
+        kinds: tuple[NotificationKindChoices, ...],
+    ) -> int:
+        """Marks pending notifications of the given kinds as skipped
+        when their expiry date no longer matches the current one."""
+        return (NotificationModel.update(status=NotificationStatusChoices.STATUS_SKIPPED.value)
+                .where(
+                    NotificationModel.subject_id == subject_id,
+                    NotificationModel.status == NotificationStatusChoices.STATUS_PENDING.value,
+                    NotificationModel.kind.in_([kind.value for kind in kinds]),
+                    NotificationModel.expiry_date != current_expiry.replace(microsecond=0),
+                )
+                .execute())
+
+    @staticmethod
+    def skip_overdue_notifications(now: datetime.datetime, grace: datetime.timedelta) -> int:
+        """Marks pending notifications whose fire time is older than the grace period as skipped."""
+        return (NotificationModel.update(status=NotificationStatusChoices.STATUS_SKIPPED.value)
+                .where(
+                    NotificationModel.status == NotificationStatusChoices.STATUS_PENDING.value,
+                    NotificationModel.fire_at < now - grace,
+                )
+                .execute())
+
+    @staticmethod
+    def claim_notification(notification: Notification) -> bool:
+        """Atomically marks a pending notification as sent.
+
+        Returns:
+            bool: True if the notification row was claimed by this call, False otherwise.
+        """
+        return (NotificationModel.update(status=NotificationStatusChoices.STATUS_SENT.value)
+                .where(
+                    NotificationModel.kind == notification.kind.value,
+                    NotificationModel.subject_id == notification.subject_id,
+                    NotificationModel.threshold == notification.threshold,
+                    NotificationModel.expiry_date == notification.expiry_date,
+                    NotificationModel.status == NotificationStatusChoices.STATUS_PENDING.value,
+                )
+                .execute()) > 0
+
+    @staticmethod
+    def prune_notifications(older_than: datetime.datetime) -> int:
+        """Deletes notifications created before the given moment and returns the affected row count."""
+        return (NotificationModel.delete()
+                .where(NotificationModel.created_at < older_than)
+                .execute())

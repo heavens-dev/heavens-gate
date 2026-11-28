@@ -4,6 +4,7 @@ import pytest
 
 from core.db.enums import ClientStatusChoices, PeerStatusChoices
 from core.watchdog.events import ConnectionEvents
+from core.watchdog.observer import EventObserver
 
 
 @pytest.fixture
@@ -129,3 +130,22 @@ async def test_update_client_peers_after_removal_does_not_raise(connection_event
     connection_events.update_client_peers(client)
 
     assert connection_events.clients == []
+
+@pytest.mark.asyncio
+async def test_trigger_isolates_failed_handler():
+    observer = EventObserver()
+    calls = []
+
+    @observer()
+    async def failing_handler():
+        raise RuntimeError("boom")
+
+    @observer()
+    async def succeeding_handler():
+        calls.append("called")
+
+    with patch("core.watchdog.observer.core_logger.exception") as log_mock:
+        await observer.trigger()
+
+    assert calls == ["called"]
+    log_mock.assert_called_once()
